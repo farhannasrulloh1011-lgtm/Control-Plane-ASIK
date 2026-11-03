@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  name         String
+  role         Role       @default(SUPPORT)
+  mfaSecret    String?
+  mfaEnabled   Boolean    @default(false)
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  auditLogs    AuditLog[]
+  sessions     RefreshSession[]
+}
+
+model RefreshSession {
+  id           String    @id @default(uuid()) // jti dari refresh token
+  adminId      String
+  admin        Admin     @relation(fields: [adminId], references: [id])
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  @@index([adminId, revokedAt])
+  @@index([expiresAt])
+}
+
+enum Role {
+  SUPER_ADMIN
+  FINANCE
+  SUPPORT
+  AUDITOR
+}
+
+model School {
+  id            String         @id @default(uuid())
+  name          String
+  npsn          String         @unique
+  address       String?
+  contactName   String?
+  contactPhone  String?
+  contactEmail  String?
+  status        String         @default("active") // active | inactive | banned
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  licenses      License[]
+  devices       Device[]
+  events        UsageEvent[]
+  syncSnapshots SyncSnapshot[]
+}
+
+model License {
+  id           String        @id @default(uuid())
+  code         String        @unique // ASIK-XXXX-XXXX-XXXX
+  schoolId     String
+  school       School        @relation(fields: [schoolId], references: [id])
+  plan         String // basic | pro
+  status       LicenseStatus @default(TRIAL)
+  startDate    DateTime
+  endDate      DateTime
+  graceDays    Int           @default(7)
+  maxDevices   Int           @default(1)
+  priceMonthly Int // dalam rupiah
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  devices      Device[]
+  invoices     Invoice[]
+  reminders    ReminderLog[]
+  aiQuota      AiQuota?
+}
+
+model AiQuota {
+  id          String   @id @default(uuid())
+  licenseId   String   @unique
+  license     License  @relation(fields: [licenseId], references: [id])
+  limit       Int      @default(3)
+  windowStart DateTime @default(now())
+  used        Int      @default(0)
+  updatedAt   DateTime @updatedAt
+}
+
+enum LicenseStatus {
+  TRIAL
+  ACTIVE
+  GRACE
+  READ_ONLY
+  SUSPENDED
+  EXPIRED
+}
+
+model Device {
+  id            String    @id @default(uuid())
+  schoolId      String
+  school        School    @relation(fields: [schoolId], references: [id])
+  licenseId     String
+  license       License   @relation(fields: [licenseId], references: [id])
+  fingerprint   String
+  appVersion    String
+  lastHeartbeat DateTime?
+  lastIp        String?
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+
+  @@unique([licenseId, fingerprint])
+}
+
+model Heartbeat {
+  id           String    @id @default(uuid())
+  deviceId     String
+  appVersion   String
+  status       String // ok | error
+  lastSync     DateTime?
+  errorSummary String?
+  payload      Json
+  createdAt    DateTime  @default(now())
+
+  @@index([deviceId, createdAt])
+}
+
+model UsageEvent {
+  id         String   @id @default(uuid())
+  schoolId   String
+  school     School   @relation(fields: [schoolId], references: [id])
+  deviceId   String?
+  type       String // lpj_draft_created | lpj_revised | lpj_finalized | lpj_exported
+  payload    Json
+  occurredAt DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([schoolId, type, occurredAt])
+}
+
+model Invoice {
+  id         String        @id @default(uuid())
+  licenseId  String
+  license    License       @relation(fields: [licenseId], references: [id])
+  number     String        @unique
+  amount     Int
+  status     InvoiceStatus @default(DRAFT)
+  dueDate    DateTime
+  paidAt     DateTime?
+  paymentRef String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([status, dueDate])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  adminId   String?
+  admin     Admin?   @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId, createdAt])
+}
+
+model ReminderLog {
+  id        String   @id @default(uuid())
+  licenseId String
+  license   License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  kind      String // H7 | H3 | H1 | PAID
+  sentOn    DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@unique([licenseId, kind, sentOn])
+  @@index([sentOn])
+}
+
+model PaymentWebhook {
+  id        String   @id @default(uuid())
+  provider  String // midtrans | xendit
+  rawBody   Json
+  signature String?
+  status    String // received | processed | failed
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
+model SyncSnapshot {
+  id         String   @id @default(uuid())
+  schoolId   String
+  school     School   @relation(fields: [schoolId], references: [id])
+  licenseId  String
+  deviceId   String?
+  type       String // "push" | "pull"
+  payload    Json
+  updates    Json?
+  checksum   String?
+  appVersion String?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([schoolId, type, createdAt])
+  @@index([licenseId, createdAt])
+}

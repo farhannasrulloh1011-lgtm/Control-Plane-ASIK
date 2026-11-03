@@ -1,0 +1,8 @@
+node_modules/
+.pgdata/
+.env
+.env.local
+.next/
+dist/
+.cloud-attachments/
+.freebuff/

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>ASIK Control Plane — Launcher</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px}
+button{padding:12px 20px;font-size:16px;cursor:pointer}
+pre{background:#111;color:#0f0;padding:16px;border-radius:8px;overflow:auto;max-height:400px}
+.ok{color:green} .err{color:red}
+</style>
+</head>
+<body>
+<h1>ASIK Control Plane</h1>
+<p>Klik tombol untuk menjalankan simulasi end-to-end (butuh API berjalan di localhost:4000).</p>
+<button onclick="run()">▶ Jalankan Simulasi</button>
+<pre id="log"></pre>
+<script>
+const BASE="http://localhost:4000";
+const log=document.getElementById("log");
+function out(m){log.textContent+=m+"\n";log.scrollTop=log.scrollHeight;}
+async function j(path,opt){const r=await fetch(BASE+path,opt);const t=await r.text();let b;try{b=JSON.parse(t)}catch{b=t;}out((opt?.method||"GET")+" "+path+" -> "+r.status);return {r,b};}
+async function run(){
+  log.textContent="";
+  try{
+    const {b:login}=await j("/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"admin@asik.id",password:"ChangeMe123!"})});
+    const token=login.accessToken; const auth={Authorization:"Bearer "+token};
+    const lr=await fetch(BASE+"/schools",{headers:{Authorization:"Bearer "+token}});
+    const llist=await lr.json();
+    let school=llist?.items?.[0];
+    if(!school){const sres=await fetch(BASE+"/schools",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({name:"SD Contoh",npsn:"12345678"})});school=await sres.json();} else {out("Using existing school: "+school.name);}
+    const start=new Date().toISOString(); const end=new Date(Date.now()+30*86400000).toISOString();
+    const {b:lic}=await j("/licenses",{method:"POST",headers:{"Content-Type":"application/json",...auth},body:JSON.stringify({schoolId:school.id,plan:"basic",startDate:start,endDate:end,maxDevices:1,priceMonthly:100000})});
+    const fp="fp-browser-001";
+    const {b:act}=await j("/device/activate",{method:"POST",headers:{"Content-Type":"application/json","X-License-Code":lic.code,"X-App-Version":"1.0.0"},body:JSON.stringify({fingerprint:fp,appVersion:"1.0.0"})});
+    const hb1=await j("/device/heartbeat",{method:"POST",headers:{"Content-Type":"application/json","X-License-Code":lic.code,"X-Device-Fingerprint":fp,"X-App-Version":"1.0.0"},body:JSON.stringify({appVersion:"1.0.0",status:"ok"})});
+    await j("/licenses/"+lic.id+"/suspend",{method:"POST",headers:{"Content-Type":"application/json",...auth},body:JSON.stringify({reason:"simulasi browser"})});
+    const hb2=await j("/device/heartbeat",{method:"POST",headers:{"Content-Type":"application/json","X-License-Code":lic.code,"X-Device-Fingerprint":fp,"X-App-Version":"1.0.0"},body:JSON.stringify({appVersion:"1.0.0",status:"ok"})});
+    out("\nHASIL: heartbeat setelah suspend readOnly = "+hb2.b.readOnly);
+    if(hb2.b.readOnly===true) out("✅ SIMULASI BERHASIL"); else out("❌ GAGAL");
+  }catch(e){out("ERROR: "+e.message);}
+}
+</script>
+</body>
+</html>
