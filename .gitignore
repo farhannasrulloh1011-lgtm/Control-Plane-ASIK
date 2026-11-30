@@ -2,6 +2,7 @@ node_modules/
 .pgdata/
 .env
 .env.local
+.env.save*
 .next/
 dist/
 .cloud-attachments/

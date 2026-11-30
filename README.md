@@ -17,6 +17,8 @@ node scripts/simulate.mjs   # terminal 3 (butuh SEED_ADMIN_PASSWORD di .env)
 
 API menolak start jika `JWT_SECRET`, `JWT_REFRESH_SECRET`, atau `JWT_LICENSE_SECRET` kosong,
 kurang dari 32 karakter, atau masih memakai nilai contoh — ini disengaja.
+`DATABASE_URL` dan `DIRECT_URL` wajib diisi; `DIRECT_URL` (Prisma `directUrl` untuk `prisma migrate`)
+boleh sama dengan `DATABASE_URL`, dan `npm run db:dev` mengarahkannya ke DB embedded otomatis.
 
 Seed super admin: isi `SEED_ADMIN_PASSWORD` (min. 12 karakter) di `.env`, atau biarkan kosong
 agar seed membuat password acak dan menampilkannya sekali di log. Email default: `admin@asik.id`.

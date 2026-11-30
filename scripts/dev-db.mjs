@@ -36,7 +36,10 @@ try {
 }
 
 const url = `postgresql://${USER}:${PASSWORD}@localhost:${PORT}/${DB}`;
+// Prisma `directUrl` memakai DIRECT_URL untuk `prisma migrate`. Arahkan ke DB embedded
+// yang sama agar tidak salah menarget `.env` (mis. Supabase/prod) saat `npm run db:dev`.
 process.env.DATABASE_URL = url;
+process.env.DIRECT_URL = url;
 console.log(`DATABASE_URL=${url}`);
 
 console.log("Running prisma migrate deploy...");

@@ -25,3 +25,6 @@ Login admin → buat sekolah → buat lisensi → aktivasi device → heartbeat 
 ## Catatan
 - Data tersimpan di folder `.pgdata` (di-gitignore). Hapus folder ini untuk reset.
 - Jika port 5432 terpakai, set `PGPORT=5433` saat menjalankan `db:dev` dan sesuaikan `DATABASE_URL` di `.env`.
+  `DIRECT_URL` (Prisma `directUrl` untuk `prisma migrate`) ikut disesuaikan; untuk `npm run db:dev`
+  skrip sudah meng-override `DATABASE_URL` & `DIRECT_URL` ke DB embedded otomatis.
+  API menolak start bila `DIRECT_URL` kosong (boleh sama dengan `DATABASE_URL`).

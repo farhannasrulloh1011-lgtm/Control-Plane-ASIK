@@ -103,4 +103,17 @@ export class SchoolsService {
     });
     return { deleted: true, id };
   }
+
+  async removeMany(ids: string[], adminId: string, ip?: string) {
+    const results: { id: string; deleted: boolean; error?: string }[] = [];
+    for (const id of ids) {
+      try {
+        await this.remove(id, adminId, ip);
+        results.push({ id, deleted: true });
+      } catch (e: any) {
+        results.push({ id, deleted: false, error: e.message || "Gagal hapus" });
+      }
+    }
+    return { results, deleted: results.filter((r) => r.deleted).length };
+  }
 }

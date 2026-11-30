@@ -15,6 +15,8 @@ const schema = z
   .object({
     NODE_ENV: z.string().default("development"),
     DATABASE_URL: z.string().min(1, "DATABASE_URL wajib diisi"),
+    // Prisma `directUrl` untuk `prisma migrate`; untuk runtime API boleh sama dengan DATABASE_URL.
+    DIRECT_URL: z.string().min(1, "DIRECT_URL wajib diisi (boleh sama dengan DATABASE_URL)"),
     JWT_SECRET: secret("JWT_SECRET"),
     JWT_REFRESH_SECRET: secret("JWT_REFRESH_SECRET"),
     JWT_LICENSE_SECRET: secret("JWT_LICENSE_SECRET"),
@@ -42,7 +44,7 @@ const schema = z
   );
 
 function loadDotEnv() {
-  if (process.env.DATABASE_URL && process.env.JWT_SECRET) return;
+  if (process.env.DATABASE_URL && process.env.JWT_SECRET && process.env.DIRECT_URL) return;
   const load = (process as unknown as { loadEnvFile?: (path: string) => void }).loadEnvFile;
   if (typeof load !== "function") return;
 
@@ -61,7 +63,7 @@ function loadDotEnv() {
         } catch {
           // .env opsional; kekurangan variabel dilaporkan oleh validasi di bawah.
         }
-        if (process.env.DATABASE_URL && process.env.JWT_SECRET) return;
+        if (process.env.DATABASE_URL && process.env.JWT_SECRET && process.env.DIRECT_URL) return;
       }
       const parent = dirname(dir);
       if (parent === dir) break;
