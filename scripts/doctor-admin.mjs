@@ -37,6 +37,37 @@ function maskUrl(value) {
   }
 }
 
+// Pesan error Supabase/Postgres yang paling sering muncul saat login CP gagal,
+// dan apa yang harus diperbaiki. Cocok pada teks error mentah (sebelum disamarkan).
+const HINTS = [
+  [
+    /tenant\/user .*not found/i,
+    "Pooler tidak mengenal user `postgres.<ref>`. Aktifkan connection pooling " +
+      "(Supabase Dashboard > Settings > Database > 'Enable connection pooling'), ATAU ubah ke koneksi " +
+      "Direct: DATABASE_URL/DIRECT_URL = db.<ref>.supabase.co:5432 dengan user `postgres`. " +
+      "Proyek yang di-pause/dihapus juga memunculkan pesan ini.",
+  ],
+  [/password authentication failed/i, "User/password salah untuk host ini (reset di Settings > Database)."],
+  [/P2028|prepared statement/i, "Transaction pooling (port 6543) butuh `?pgbouncer=true` di DATABASE_URL."],
+  [
+    /Can't reach database server/i,
+    "Host DB tidak menjawab. Kalau ini Supabase: pastikan proyek tidak di-pause, connection pooling " +
+      "aktif, dan port sesuai (6543 = transaction pooler, 5432 = session pooler / Direct). " +
+      "Coba jalankan query di SQL Editor dashboard untuk memastikan server hidup.",
+  ],
+  [/ECONNREFUSED/i, "Host hidup tapi port menolak koneksi (port/firewall salah)."],
+  [/ENOTFOUND/i, "Nama host tidak ditemukan (ref/nama host salah ketik)."],
+];
+
+const LOCAL_HINT = [
+  [/Can't reach database server|ECONNREFUSED/i, "Untuk postgres embedded: jalankan `npm run db:dev` lebih dulu (data di .pgdata)."],
+];
+
+function hintsFor(text, isLocal) {
+  const set = isLocal ? [...HINTS, ...LOCAL_HINT] : HINTS;
+  return set.filter(([re]) => re.test(text)).map(([, hint]) => hint);
+}
+
 function line(label, ok, detail = "") {
   const mark = ok === true ? "OK  " : ok === false ? "MAL " : "    ";
   console.log(`${mark} ${label}${detail ? ` -> ${detail}` : ""}`);
@@ -54,6 +85,11 @@ try {
       "     - `npm run dev:local` (DB_LOCAL=1), atau\n" +
       "     - DATABASE_URL di .env memang menunjuk localhost:5432/asik.\n",
   );
+
+  if (/pooler\.supabase\.com/i.test(process.env.DATABASE_URL ?? "") && !/pgbouncer=true/i.test(process.env.DATABASE_URL ?? "")) {
+    console.log("     Peringatan: DATABASE_URL memakai host pooler tanpa `?pgbouncer=true` " +
+      "-> Prisma bisa gagal prepared statement (P2028) walau konek berhasil.\n");
+  }
 
   const admins = await prisma.admin.findMany({
     select: {
@@ -145,7 +181,9 @@ try {
     // Sembunyikan kredensial bila pesan mengandung URL koneksi.
     .replace(/\w+:\/\/[^\s"']+/g, "<URL disembunyikan>");
   console.error("GAGAL mengakses database:", text || "pesan error kosong (cek jaring/SSL, atau host DB tidak terjangkau)");
-  console.error("  Kalau 'Can't reach database server': jalankan `npm run db:dev` (lokal) atau perbaiki DATABASE_URL (.env).");
+  const raw = [e?.message, e?.error?.message, String(e)].filter((x) => typeof x === "string").join(" ");
+  const isLocal = /@localhost|@127\.0\.0\.1/.test(process.env.DATABASE_URL ?? "");
+  for (const hint of hintsFor(raw, isLocal)) console.error("  Saran:", hint);
   process.exitCode = 1;
 } finally {
   await prisma.$disconnect();

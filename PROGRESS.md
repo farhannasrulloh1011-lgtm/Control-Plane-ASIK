@@ -209,6 +209,34 @@ Verifikasi: `nest build` 0 error; `DB_LOCAL=1 node scripts/doctor-admin.mjs` men
 `npm run db:dev` belum jalan — sesuai harapan). Uji end-to-end login masih menunggu keputusan
 mode mana yang jadi default dev/prod (lihat section 5).
 
+### 2.11 Gerbang registrasi + `/auth/me` + modul `/admins` (2026-12-01)
+
+Konteks: panel akan dibuka sebagai bagian dari website publik (`docs/adr-akses-admin-website.md`),
+maka pintu masuk akun admin tidak boleh lagi terbuka untuk siapa pun.
+
+- `env.ADMIN_SELF_REGISTER` (default **false**) → `AuthService.register` balas `403 SELF_REGISTER_DISABLED`.
+- `apps/admin/src/app/(auth)/login/page.tsx`: tab "Daftar" disembunyikan kecuali
+  `NEXT_PUBLIC_ALLOW_REGISTER=true` (contoh di `apps/admin/.env.example`; Next tidak membaca `.env` root).
+- `GET /auth/me` (Bearer) → `{ id, email, name, role, active, mfaEnabled, createdAt }` untuk probe sesi.
+- Modul baru `apps/api/src/modules/admins/` (`admins.module|controller|service` + 3 DTO + `dto/roles.ts`),
+  terdaftar di `AppModule`, seluruh endpoint (termasuk baca) `@Roles("SUPER_ADMIN")`:
+  list/search/page, create (default SUPPORT, password min. 12 + huruf & angka, hash argon2),
+  `PUT :id/role`, `POST :id/activate|deactivate`, `POST :id/reset-password`.
+  Penjaga: `LAST_SUPER_ADMIN` (jangan sampai tidak ada SUPER_ADMIN aktif), `CANNOT_DEACTIVATE_SELF`,
+  `EMAIL_ALREADY_REGISTERED`. Deaktivasi/reset password mencabut `RefreshSession` target.
+  Semua mutasi → `AuditLog entity=Admin` tanpa password plaintext.
+- `apps/api/package.json`: `test:admins`, `test:unit`, `test` (root `npm test` jadi menjalankan keduanya).
+- Docs: `docs/api.md` (section `/auth` + `/admins`, contoh kode lisensi mengikuti format Rencana C),
+  `docs/admin-panel.md` (gerbang register, `/auth/me`, `/admins`).
+
+Catatan operasional: setelah self-register dimatikan, pembuatan akun admin **hanya** lewat
+`POST /admins` (UI-nya belum ada) atau seed — sengaja, agar tidak ada jalur pendaftaran publik.
+
+Target database dipilih: **Supabase** (bukan postgres embedded). `scripts/doctor-admin.mjs`
+ditambah pemetaan pesan error → saran (tenant/user not found = pooler belum aktif/ref salah,
+P2028 = butuh `?pgbouncer=true`, dll) dan peringatan otomatis bila host pooler dipakai tanpa flag.
+Runbook lengkap: `docs/ops.md` section "Supabase sebagai database produksi".
+
 ---
 
 ## 3. Hasil pengujian
@@ -285,6 +313,21 @@ Uji integrasi sync dengan `spj-frontend` (2026-11-02, `SYNC_KEYS` klien):
 
 **Total uji integrasi sync: 5/5 PASS.**
 
+Uji modul `/admins` (2026-12-01, `AdminsService` dengan Prisma tiruan, tanpa DB):
+
+| Uji | Hasil |
+|---|---|
+| create menolak email duplikat | 400 `EMAIL_ALREADY_REGISTERED` |
+| create menyimpan hash argon2, audit tanpa plaintext | PASS (2 uji: hash + default SUPPORT) |
+| setRole menolak demosi SUPER_ADMIN terakhir | 400 `LAST_SUPER_ADMIN` |
+| setRole boleh bila SUPER_ADMIN lain ada | PASS + audit `ROLE_CHANGE` |
+| setActive menolak nonaktifkan diri sendiri | 400 `CANNOT_DEACTIVATE_SELF` |
+| setActive(false) mencabut RefreshSession | PASS + audit `DEACTIVATE` |
+| resetPassword ganti hash + `sessionsRevoked` | PASS |
+| findAll batasi `limit` 200, `page` min 1 | PASS |
+
+**Total uji `/admins`: 9/9 PASS** (`npm run test:unit` = policy 10/10 + admins 9/9).
+
 ---
 
 ## 4. Cara menjalankan
@@ -305,10 +348,11 @@ npm run dev           # terminal 2: API watch (:4000) + admin dev (:3000)
 
 ## 5. Sisa pekerjaan (prioritas)
 
-0. Login CP (dibuka 2026-12-01): pastikan mode database saat mengetes (`doctor` vs `doctor:local`),
-   setel ulang password super admin bila perlu, lalu bereskan sesi panel — `/auth/refresh` belum
-   pernah dipanggil (access token 15 menit), `layout.tsx` hanya cek token ada, 401 tidak dibedakan
-   dari sukses, tab "Daftar" (self-register SUPPORT) masih hidup, belum ada `middleware.ts`.
+0. Login CP (dibuka 2026-12-01): **konfirmasi penyebab** — `npm run doctor` menghasilkan
+   `FATAL: (ENOTFOUND) tenant/user postgres.<ref> not found`, artinya `DATABASE_URL`/`DIRECT_URL`
+   di `.env` menunjuk project ref Supabase yang tidak dikenal (atau pooler/project mati).
+   Perbaikannya: ganti connection string yang benar, atau pakai `DB_LOCAL=1 npm run dev:local`
+   + `npm run db:dev`. Setelah DBreachable: `npm run admin:reset-password`.
    Konteks: admin akan diakses lewat website publik (lihat `docs/adr-akses-admin-website.md`, menunggu keputusan pola).
 1. Phase 3: dashboard progres LPJ per sekolah, alert lisensi hampir habis / device offline.
 2. Opsional: halaman detail invoice, kirim email invoice manual, dan laporan ekspor.

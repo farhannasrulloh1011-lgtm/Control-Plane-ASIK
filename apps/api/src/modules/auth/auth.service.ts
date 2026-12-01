@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { PrismaService } from "../../prisma/prisma.service";
 import * as argon2 from "argon2";
@@ -81,9 +81,11 @@ export class AuthService {
     return { mfaRequired: false, ...(await this.issueSession(admin)) };
   }
 
-  // Registrasi mandiri: akun baru selalu role SUPPORT (bukan SUPER_ADMIN) dan
-  // aktif sehingga bisa langsung login. Promosi role dilakukan SUPER_ADMIN secara manual.
+  // Registrasi mandiri: dibatasi env ADMIN_SELF_REGISTER (default mati). Akun yang dibuat
+  // lewat jalur ini selalu role SUPPORT (bukan SUPER_ADMIN). Promosi role dilakukan
+  // SUPER_ADMIN lewat PUT /admins/:id/role.
   async register(dto: RegisterDto) {
+    if (!env.ADMIN_SELF_REGISTER) throw new ForbiddenException("SELF_REGISTER_DISABLED");
     const exists = await this.prisma.admin.findUnique({ where: { email: dto.email } });
     if (exists) throw new ConflictException("EMAIL_ALREADY_REGISTERED");
 
@@ -92,6 +94,17 @@ export class AuthService {
       data: { email: dto.email, name: dto.name, passwordHash },
     });
     return { mfaRequired: false, ...(await this.issueSession(admin)) };
+  }
+
+  // Probe sesi untuk panel/website: membuktikan access token masih berlaku DAN
+  // admin-nya masih aktif (JwtStrategy sudah menolak token basi/nonaktif).
+  async me(adminId: string) {
+    const admin = await this.prisma.admin.findUnique({
+      where: { id: adminId },
+      select: { id: true, email: true, name: true, role: true, active: true, mfaEnabled: true, createdAt: true },
+    });
+    if (!admin || !admin.active) throw new UnauthorizedException("INVALID_CREDENTIALS");
+    return admin;
   }
 
   async refresh(dto: RefreshDto) {

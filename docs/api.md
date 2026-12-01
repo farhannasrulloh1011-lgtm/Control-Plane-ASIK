@@ -22,7 +22,7 @@ Respons (201):
 ```json
 {
   "schoolId": "<uuid>",
-  "licenseCode": "ASIK-XXXX-XXXX-XXXX",
+  "licenseCode": "ASIK-12345678-a1b2-c3d4",
   "status": "TRIAL",
   "trialDays": 14,
   "endDate": "2026-11-15T07:11:16.972Z"
@@ -58,6 +58,32 @@ disimpan dan dikembalikan dalam **snake_case** (kontrak klien `spj-frontend`):
 `GET /device/sync/pull` mengembalikan `updates` dari push device lain di lisensi yang sama
 sejak pull terakhir (difilter ulang saat dibaca), plus `updatesMeta` dan status lisensi.
 `GET /device/sync/status` mengembalikan status koneksi + waktu push/pull terakhir.
+
+## Autentikasi admin (`/auth`)
+
+| Endpoint | Auth | Rate limit | Catatan |
+|---|---|---|---|
+| `POST /auth/login` | publik | 5/menit/IP | `{ email, password }`. Password salah/email tidak ada/admin nonaktif → `401 INVALID_CREDENTIALS`. Bila MFA aktif → `{ mfaRequired: true, mfaToken }` (umur `MFA_CHALLENGE_EXPIRES`, default 5m). |
+| `POST /auth/mfa/verify` | publik (bawa `mfaToken`) | 5/menit/IP | `{ mfaToken, code }`; hanya pasangan itu yang diterima. |
+| `POST /auth/refresh` | publik (bawa `refreshToken`) | 30/menit/IP | Rotasi; token lama dipakai ulang → seluruh sesi admin dicabut. |
+| `POST /auth/logout` | publik (bawa `refreshToken`) | 30/menit/IP | Revoke sesi. |
+| `GET /auth/me` | Bearer access token | global 120/menit | Probe sesi: `{ id, email, name, role, active, mfaEnabled, createdAt }` atau `401`. Dipakai panel untuk memastikan token masih hidup sebelum render data. |
+| `POST /auth/register` | publik | 3/menit/IP | **Butuh `ADMIN_SELF_REGISTER=true`** (default mati → `403 SELF_REGISTER_DISABLED`). Akun baru selalu role `SUPPORT`. Jalur resmi membuat admin: `POST /admins`. |
+
+## Akun admin (`/admins`)
+
+Semua endpoint (termasuk baca) dikunci `JwtAuthGuard` + `@Roles("SUPER_ADMIN")`; role lain → `403 FORBIDDEN_ROLE`.
+
+| Endpoint | Body | Efek |
+|---|---|---|
+| `GET /admins` | — | Query `role`, `search` (email/nama), `page`, `limit` (maks 200). Respons `{ items, total, page, limit }` tanpa `passwordHash`. |
+| `POST /admins` | `{ email, name, password, role? }` | Role default `SUPPORT`. Password min. 12 karakter + huruf & angka. Email duplikat → `400 EMAIL_ALREADY_REGISTERED`. |
+| `PUT /admins/:id/role` | `{ role }` | `SUPER_ADMIN` \| `FINANCE` \| `SUPPORT` \| `AUDITOR`. Menolak demosi SUPER_ADMIN aktif terakhir → `400 LAST_SUPER_ADMIN`. |
+| `POST /admins/:id/deactivate` | — | `active=false` + seluruh `RefreshSession` target dihapus. Menolak nonaktifkan diri sendiri → `400 CANNOT_DEACTIVATE_SELF`; menolak SUPER_ADMIN aktif terakhir. |
+| `POST /admins/:id/activate` | — | `active=true`. |
+| `POST /admins/:id/reset-password` | `{ password }` | Ganti hash argon2 + cabut sesi lama; respons `{ id, email, sessionsRevoked }`. |
+
+Setiap mutasi menulis `AuditLog` (`entity: "Admin"`, aksi `CREATE`/`ROLE_CHANGE`/`ACTIVATE`/`DEACTIVATE`/`PASSWORD_RESET`); payload audit tidak pernah memuat password plaintext.
 
 ## Audit log (admin)
 

@@ -25,6 +25,12 @@ const schema = z
     MFA_CHALLENGE_EXPIRES: z.string().default("5m"),
     API_PORT: z.coerce.number().int().positive().default(4000),
     REGISTER_TRIAL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+    // Registrasi mandiri akun admin (panel). Default mati: akun admin dibuat oleh
+    // SUPER_ADMIN lewat /admins. Nyalakan hanya untuk dev lokal yang butuh cepat.
+    ADMIN_SELF_REGISTER: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     CORS_ORIGINS: z.string().default("http://localhost:3000,http://localhost:5173"),
     MIDTRANS_SERVER_KEY: z.string().optional(),
     XENDIT_CALLBACK_TOKEN: z.string().optional(),

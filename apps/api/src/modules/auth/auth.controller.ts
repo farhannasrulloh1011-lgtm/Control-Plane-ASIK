@@ -1,10 +1,11 @@
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Get, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./dto/login.dto";
 import { MfaVerifyDto } from "./dto/mfa-verify.dto";
 import { RefreshDto } from "./dto/refresh.dto";
 import { RegisterDto } from "./dto/register.dto";
+import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 
 @Controller("auth")
 export class AuthController {
@@ -20,6 +21,13 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
+  }
+
+  // Probe sesi: { id, email, name, role, active, mfaEnabled, createdAt } atau 401.
+  @Get("me")
+  @UseGuards(JwtAuthGuard)
+  me(@Req() req: any) {
+    return this.auth.me(req.user.id);
   }
 
   @Post("mfa/verify")

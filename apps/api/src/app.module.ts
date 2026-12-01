@@ -14,6 +14,7 @@ import { InvoicesModule } from "./modules/invoices/invoices.module";
 import { PaymentWebhooksModule } from "./modules/webhooks/payment-webhooks.module";
 import { MailModule } from "./mail/mail.module";
 import { AiQuotaModule } from "./modules/ai-quota/ai-quota.module";
+import { AdminsModule } from "./modules/admins/admins.module";
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { AiQuotaModule } from "./modules/ai-quota/ai-quota.module";
     PaymentWebhooksModule,
     MailModule,
     AiQuotaModule,
+    AdminsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import BatikBackground from "@/components/BatikBackground";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+// Tab "Daftar" disembunyikan kecuali diizinkan saat build. API tetap menolak
+// POST /auth/register kalau ADMIN_SELF_REGISTER != true (sumber kebenaran: API).
+const ALLOW_REGISTER = process.env.NEXT_PUBLIC_ALLOW_REGISTER === "true";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,6 +21,7 @@ export default function LoginPage() {
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const showRegister = ALLOW_REGISTER && mode === "register";
 
   function saveSession(data: { accessToken: string; refreshToken?: string }) {
     localStorage.setItem("token", data.accessToken);
@@ -109,12 +113,13 @@ export default function LoginPage() {
           <div>
             <div className="font-display text-xl font-bold tracking-tight text-primary">ASIK Control Plane</div>
             <div className="text-sm text-text-low">
-              {mfaRequired ? "Verifikasi dua langkah" : mode === "login" ? "Masuk ke panel admin" : "Buat akun admin baru"}
+              {mfaRequired ? "Verifikasi dua langkah" : !showRegister ? "Masuk ke panel admin" : "Buat akun admin baru"}
             </div>
           </div>
           {!mfaRequired ? (
             <>
               {/* Tab Masuk / Daftar */}
+              {ALLOW_REGISTER && (
               <div className="grid grid-cols-2 rounded-md bg-surface-muted p-1 text-sm">
                 <button
                   type="button"
@@ -139,7 +144,8 @@ export default function LoginPage() {
                   Daftar
                 </button>
               </div>
-              {mode === "login" ? (
+              )}
+              {!showRegister ? (
                 <form onSubmit={onSubmit} className="space-y-3">
                   <input className="glass-input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" />
                   <input className="glass-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" />

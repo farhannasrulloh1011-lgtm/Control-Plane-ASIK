@@ -23,6 +23,38 @@ npm run doctor:local    # sama, tapi dipaksa ke postgres embedded (.pgdata)
 
 Skrip read-only (kecuali `--set-password`) dan tidak pernah mencetak password atau URL lengkap.
 
+## Supabase sebagai database produksi
+
+Tiga hal yang membuat API tidak bisa login (semuanya terdeteksi `npm run doctor`):
+
+| Gejala error | Penyebab | Perbaikan |
+|---|---|---|
+| `FATAL: (ENOTFOUND) tenant/user postgres.<ref> not found` | Connection pooling belum aktif / proyek di-pause / ref salah | Dashboard > Settings > Database > **Enable connection pooling**, atau pakai koneksi Direct |
+| `password authentication failed` | Password DB diganti | Reset password DB, lalu perbarui `.env` |
+| `P2028` / prepared statement | Port 6543 (transaction mode) tanpa flag | Tambahkan `?pgbouncer=true` (dan `&connection_limit=1`) ke `DATABASE_URL` |
+
+Format yang benar (Project Settings > Database > Connection string):
+
+```dotenv
+# Session pooler / transaction pooler -> dipakai API (port 6543 = transaction)
+DATABASE_URL=postgresql://postgres.<REF>:<PASSWORD>@aws-0-<REGION>.pooler.supabase.com:6543/postgres?pgbouncer=true
+# Direct connection -> dipakai `prisma migrate` (user biasa, bukan postgres.<REF>)
+DIRECT_URL=postgresql://postgres:<PASSWORD>@db.<REF>.supabase.co:5432/postgres
+```
+
+Setelah `.env` benar:
+
+```bash
+npm run doctor                 # harus menampilkan daftar tabel Admin
+npx prisma migrate deploy --schema=prisma/schema.prisma   # terapkan migrasi ke Supabase
+npm run admin:reset-password   # setel ulang password super admin dari SEED_ADMIN_PASSWORD
+npm run dev                    # API + panel (tanpa DB_LOCAL, karena target = Supabase)
+```
+
+Catatan: migrasi terakhir di repo adalah `20261103085527_add_ai_quota`. Kalau Supabase masih kosong,
+`/auth/login` akan gagal bukan karena password tetapi karena tabelnya belum ada — cek dengan
+`npm run doctor` (ia membedakan "koneksi gagal" dan "tabel Admin kosong").
+
 ## Setel ulang password super admin
 
 ```bash

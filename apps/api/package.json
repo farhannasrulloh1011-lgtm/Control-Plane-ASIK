@@ -9,6 +9,9 @@
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "test:policy": "node -r ts-node/register/transpile-only src/modules/licenses/license-policy.spec.ts",
+    "test:admins": "node -r ts-node/register/transpile-only src/modules/admins/admins.service.spec.ts",
+    "test:unit": "npm run test:policy && npm run test:admins",
+    "test": "npm run test:unit",
     "prisma:generate": "prisma generate --schema=../../prisma/schema.prisma"
   },
   "dependencies": {
