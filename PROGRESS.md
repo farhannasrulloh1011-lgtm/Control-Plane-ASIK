@@ -1,6 +1,6 @@
 # Progres — ASIK Control Plane
 
-**Terakhir diperbarui:** 2026-11-02
+**Terakhir diperbarui:** 2026-12-01
 **Status:** Phase 1 selesai, Phase 2 (invoice/webhook/reminder) selesai. Berikutnya Phase 3.
 
 Dokumen ini catatan kerja. Kontrak produk tetap di `PRD.md`, arsitektur di `BLUEPRINT.md`.
@@ -186,6 +186,29 @@ Perubahan di repo `spj-frontend` (bukan API):
 Verifikasi: `npm run build` di `spj-frontend` sukses, route `/daftar` 200.
 Catatan: password hanya bisa dilihat saat popup; tidak ada alur reset password lokal.
 
+### 2.10 Akses login: satu target database (2026-12-01)
+
+Penyebab utama `401 INVALID_CREDENTIALS` di panel: **API dan seed tidak selalu menunjuk database
+yang sama**. `.env` mengarah ke Supabase (pooler AWS ap-northeast-1), sedangkan `npm run db:dev`
+mengunci `DATABASE_URL`/`DIRECT_URL` ke postgres embedded `localhost:5432/asik` (data `.pgdata`) saat
+migrate + seed. Akun hasil seed tidak terlihat oleh API (dan sebaliknya).
+
+- `scripts/local-db.mjs` — satu sumber kebenaran URL postgres embedded (`LOCAL_DATABASE_URL`, `isLocalDbMode()`).
+- `apps/api/src/config/env.ts` — `DB_LOCAL=1|true` menimpa `DATABASE_URL` + `DIRECT_URL` ke DB embedded
+  sebelum validasi schema, plus log target (kredensial disamarkan).
+- `scripts/dev-db.mjs` — memakai konstanta yang sama (tidak lagi menduplikasi user/password/port inline).
+- `scripts/doctor-admin.mjs` (baru) — diagnostik login: mode & target DB (URL disamarkan), daftar baris
+  `Admin` (email, role, `active`, `mfaEnabled`), kecocokan `SEED_ADMIN_PASSWORD` dengan hash argon2
+  tanpa mencetak password. Flag `--set-password` menyetel ulang hash + `active=true` + cabut
+  `RefreshSession` akun itu. Read-only tanpa flag tersebut.
+- Root `package.json` — script `dev:local`, `doctor`, `doctor:local`, `admin:reset-password`.
+- `.env.example` — dokumentasi `DB_LOCAL`; `docs/ops.md` — runbook mode database + reset password.
+
+Verifikasi: `nest build` 0 error; `DB_LOCAL=1 node scripts/doctor-admin.mjs` menampilkan
+`mode -> DB_LOCAL` dan target `postgresql://asik:***@localhost:5432/asik` (konek gagal selama
+`npm run db:dev` belum jalan — sesuai harapan). Uji end-to-end login masih menunggu keputusan
+mode mana yang jadi default dev/prod (lihat section 5).
+
 ---
 
 ## 3. Hasil pengujian
@@ -282,6 +305,11 @@ npm run dev           # terminal 2: API watch (:4000) + admin dev (:3000)
 
 ## 5. Sisa pekerjaan (prioritas)
 
+0. Login CP (dibuka 2026-12-01): pastikan mode database saat mengetes (`doctor` vs `doctor:local`),
+   setel ulang password super admin bila perlu, lalu bereskan sesi panel — `/auth/refresh` belum
+   pernah dipanggil (access token 15 menit), `layout.tsx` hanya cek token ada, 401 tidak dibedakan
+   dari sukses, tab "Daftar" (self-register SUPPORT) masih hidup, belum ada `middleware.ts`.
+   Konteks: admin akan diakses lewat website publik (lihat `docs/adr-akses-admin-website.md`, menunggu keputusan pola).
 1. Phase 3: dashboard progres LPJ per sekolah, alert lisensi hampir habis / device offline.
 2. Opsional: halaman detail invoice, kirim email invoice manual, dan laporan ekspor.
 

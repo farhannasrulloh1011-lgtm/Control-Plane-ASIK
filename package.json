@@ -10,6 +10,10 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace=apps/api & npm run dev --workspace=apps/admin & wait",
+    "dev:local": "DB_LOCAL=1 npm run dev",
+    "doctor": "node scripts/doctor-admin.mjs",
+    "doctor:local": "DB_LOCAL=1 node scripts/doctor-admin.mjs",
+    "admin:reset-password": "node scripts/doctor-admin.mjs --set-password",
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

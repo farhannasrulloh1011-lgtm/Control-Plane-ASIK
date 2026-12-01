@@ -74,6 +74,16 @@ function loadDotEnv() {
 
 loadDotEnv();
 
+// DB_LOCAL=1 | true -> pakai postgres embedded dari `npm run db:dev` (abaikan DATABASE_URL/DIRECT_URL .env).
+// Nilai harus sama dengan scripts/local-db.mjs. Ini yang mencegah API bertanya ke database lain
+// saat akun admin hasil seed ada di database lokal (atau sebaliknya).
+const LOCAL_DATABASE_URL = `postgresql://asik:asik@localhost:${Number(process.env.PGPORT || 5432)}/asik`;
+if (/^(1|true)$/i.test(process.env.DB_LOCAL ?? "")) {
+  process.env.DATABASE_URL = LOCAL_DATABASE_URL;
+  process.env.DIRECT_URL = LOCAL_DATABASE_URL;
+  console.log(`DB_LOCAL aktif -> database ${LOCAL_DATABASE_URL.replace(/:[^:@/]+@/, ":***@")}`);
+}
+
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
   const details = parsed.error.issues.map((issue) => `  - ${issue.path.join(".") || "env"}: ${issue.message}`);

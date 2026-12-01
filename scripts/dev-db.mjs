@@ -35,12 +35,14 @@ try {
   console.log(`Database ${DB} already exists (ok)`);
 }
 
-const url = `postgresql://${USER}:${PASSWORD}@localhost:${PORT}/${DB}`;
+const url = LOCAL_DATABASE_URL;
 // Prisma `directUrl` memakai DIRECT_URL untuk `prisma migrate`. Arahkan ke DB embedded
 // yang sama agar tidak salah menarget `.env` (mis. Supabase/prod) saat `npm run db:dev`.
+// Sisi API juga harus diarahkan: gunakan `npm run dev:local` (DB_LOCAL=1).
 process.env.DATABASE_URL = url;
 process.env.DIRECT_URL = url;
 console.log(`DATABASE_URL=${url}`);
+console.log("Ingat: `npm run dev` biasa tetap memakai DATABASE_URL dari .env. Untuk dev lokal pakai `npm run dev:local`.");
 
 console.log("Running prisma migrate deploy...");
 execSync("npx prisma migrate deploy --schema=prisma/schema.prisma", { stdio: "inherit", env: process.env });
