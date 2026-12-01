@@ -237,6 +237,18 @@ ditambah pemetaan pesan error → saran (tenant/user not found = pooler belum ak
 P2028 = butuh `?pgbouncer=true`, dll) dan peringatan otomatis bila host pooler dipakai tanpa flag.
 Runbook lengkap: `docs/ops.md` section "Supabase sebagai database produksi".
 
+Hasil cek 2026-12-01 terhadap `.env`: `DATABASE_URL` sudah memakai `?pgbouncer=true`, tetapi server
+membalas `FATAL: (ENOTFOUND) tenant/user postgres.<ref> not found` pada port 6543 **dan** 5432.
+Karena dua port pooler gagal dengan pesan sama, dugaan terkuat: connection pooling belum diaktifkan
+di proyek itu, proyek di-pause, atau ref bukan milik proyek ini. Ini bukan cacat kode Control Plane —
+migrate/seed tidak bisa jalan sebelum koneksi lulus (`npm run db:check`).
+
+Alat baru untuk "Supabase dari nol":
+- `scripts/db-hints.mjs` — satu sumber peta error→saran + `redact()` (dipakai doctor & bootstrap).
+- `scripts/bootstrap-db.mjs` — cek koneksi → daftar tabel → `migrate deploy` → `db seed` → verifikasi
+  jumlah `Admin`/`School`/`License`. Flag `--check` (baca saja) dan `--skip-seed`; tanpa flag hapus data.
+- Script root: `db:check`, `db:check:local`, `db:bootstrap`, `db:bootstrap:local`.
+
 ---
 
 ## 3. Hasil pengujian

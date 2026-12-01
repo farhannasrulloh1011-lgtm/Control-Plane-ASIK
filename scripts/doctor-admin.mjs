@@ -4,6 +4,7 @@
 // Kredensial tidak pernah dicetak: URL DB disamarkan, password tidak ditampilkan.
 import { createRequire } from "node:module";
 import { LOCAL_DATABASE_URL, isLocalDbMode } from "./local-db.mjs";
+import { hintsFor, errorText, redact } from "./db-hints.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -35,37 +36,6 @@ function maskUrl(value) {
   } catch {
     return "BUKAN URL YANG VALID";
   }
-}
-
-// Pesan error Supabase/Postgres yang paling sering muncul saat login CP gagal,
-// dan apa yang harus diperbaiki. Cocok pada teks error mentah (sebelum disamarkan).
-const HINTS = [
-  [
-    /tenant\/user .*not found/i,
-    "Pooler tidak mengenal user `postgres.<ref>`. Aktifkan connection pooling " +
-      "(Supabase Dashboard > Settings > Database > 'Enable connection pooling'), ATAU ubah ke koneksi " +
-      "Direct: DATABASE_URL/DIRECT_URL = db.<ref>.supabase.co:5432 dengan user `postgres`. " +
-      "Proyek yang di-pause/dihapus juga memunculkan pesan ini.",
-  ],
-  [/password authentication failed/i, "User/password salah untuk host ini (reset di Settings > Database)."],
-  [/P2028|prepared statement/i, "Transaction pooling (port 6543) butuh `?pgbouncer=true` di DATABASE_URL."],
-  [
-    /Can't reach database server/i,
-    "Host DB tidak menjawab. Kalau ini Supabase: pastikan proyek tidak di-pause, connection pooling " +
-      "aktif, dan port sesuai (6543 = transaction pooler, 5432 = session pooler / Direct). " +
-      "Coba jalankan query di SQL Editor dashboard untuk memastikan server hidup.",
-  ],
-  [/ECONNREFUSED/i, "Host hidup tapi port menolak koneksi (port/firewall salah)."],
-  [/ENOTFOUND/i, "Nama host tidak ditemukan (ref/nama host salah ketik)."],
-];
-
-const LOCAL_HINT = [
-  [/Can't reach database server|ECONNREFUSED/i, "Untuk postgres embedded: jalankan `npm run db:dev` lebih dulu (data di .pgdata)."],
-];
-
-function hintsFor(text, isLocal) {
-  const set = isLocal ? [...HINTS, ...LOCAL_HINT] : HINTS;
-  return set.filter(([re]) => re.test(text)).map(([, hint]) => hint);
 }
 
 function line(label, ok, detail = "") {
@@ -173,15 +143,8 @@ try {
   }
 } catch (e) {
   // Pesan Prisma kadang kosong di .message; ambil nama error + penyebab yang paling dalam.
-  const parts = [e?.name, e?.code, e?.error?.message, e?.message].filter((x) => typeof x === "string" && x.trim());
-  const seen = new Set();
-  const text = parts
-    .filter((x) => (seen.has(x) ? false : (seen.add(x), true)))
-    .join(" | ")
-    // Sembunyikan kredensial bila pesan mengandung URL koneksi.
-    .replace(/\w+:\/\/[^\s"']+/g, "<URL disembunyikan>");
-  console.error("GAGAL mengakses database:", text || "pesan error kosong (cek jaring/SSL, atau host DB tidak terjangkau)");
-  const raw = [e?.message, e?.error?.message, String(e)].filter((x) => typeof x === "string").join(" ");
+  const raw = errorText(e);
+  console.error("GAGAL mengakses database:", redact(raw).split("\n").filter(Boolean).slice(0, 6).join(" / "));
   const isLocal = /@localhost|@127\.0\.0\.1/.test(process.env.DATABASE_URL ?? "");
   for (const hint of hintsFor(raw, isLocal)) console.error("  Saran:", hint);
   process.exitCode = 1;

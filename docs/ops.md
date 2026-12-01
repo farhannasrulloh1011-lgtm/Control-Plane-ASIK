@@ -45,11 +45,15 @@ DIRECT_URL=postgresql://postgres:<PASSWORD>@db.<REF>.supabase.co:5432/postgres
 Setelah `.env` benar:
 
 ```bash
-npm run doctor                 # harus menampilkan daftar tabel Admin
-npx prisma migrate deploy --schema=prisma/schema.prisma   # terapkan migrasi ke Supabase
+npm run db:check               # koneksi + daftar tabel + isi Admin (tanpa menulis apa pun)
+npm run db:bootstrap           # migrate deploy -> seed -> verifikasi jumlah baris
 npm run admin:reset-password   # setel ulang password super admin dari SEED_ADMIN_PASSWORD
 npm run dev                    # API + panel (tanpa DB_LOCAL, karena target = Supabase)
 ```
+
+`scripts/bootstrap-db.mjs` tidak menghapus data: langkahnya hanya `$queryRaw select 1`,
+daftar tabel `public`, `prisma migrate deploy`, `prisma db seed`, lalu hitung
+`Admin`/`School`/`License`. Flag: `--check` (baca saja), `--skip-seed`.
 
 Catatan: migrasi terakhir di repo adalah `20261103085527_add_ai_quota`. Kalau Supabase masih kosong,
 `/auth/login` akan gagal bukan karena password tetapi karena tabelnya belum ada — cek dengan
