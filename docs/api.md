@@ -103,8 +103,9 @@ tetap terkena rate limit global.
   `INVALID_SIGNATURE`; invoice tidak ada → 404; nominal beda → 400 `AMOUNT_MISMATCH`;
   invoice `CANCELLED` → 400 `INVOICE_CANCELLED`.
 - Saat lunas (atomik dalam satu transaksi): invoice → `PAID` + `paidAt` + `paymentRef`,
-  lisensi → `ACTIVE` dan `endDate` +1 bulan (dari `endDate` bila masih berlaku, jika tidak
-  dari sekarang), `AuditLog` aksi `PAYMENT` dengan `adminId = null` (aktor sistem).
+  lisensi → `ACTIVE` dan `endDate` +1 tahun (dari `endDate` bila masih berlaku, jika tidak
+  dari sekarang; kebijakan Rencana C, lihat `license-policy.ts`), `AuditLog` aksi `PAYMENT`
+  dengan `adminId = null` (aktor sistem).
 - Webhook berulang idempoten: respons `{ duplicate: true }`, lisensi tidak diperpanjang dua kali.
 - Setiap panggilan disimpan di `PaymentWebhook` (`rawBody`, `signature`, status
   `processed`/`failed`) untuk audit dan replay.

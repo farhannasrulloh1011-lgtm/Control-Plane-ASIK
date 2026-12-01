@@ -10,6 +10,10 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { MailService } from "../../mail/mail.service";
 import { env } from "../../config/env";
 import * as crypto from "crypto";
+import {
+  LICENSE_WEBHOOK_VALIDITY_YEARS,
+  resolveActivationEndDate,
+} from "../licenses/license-policy";
 
 type Provider = "midtrans" | "xendit";
 
@@ -22,15 +26,8 @@ interface PaymentEvent {
   note: string;
 }
 
-function addMonth(base: Date): Date {
-  const date = new Date(base);
-  const day = date.getDate();
-  date.setDate(1);
-  date.setMonth(date.getMonth() + 1);
-  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-  date.setDate(Math.min(day, lastDay));
-  return date;
-}
+// Kebijakan masa berlaku pembayaran PAID (Rencana C): +1 tahun dari basis aktif.
+
 
 function safeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -137,9 +134,9 @@ export class PaymentWebhooksService {
 
       const paidInvoice = await tx.invoice.findUniqueOrThrow({ where: { id: invoice.id } });
 
-      // Perpanjang 1 bulan; mulai dari tanggal berakhir bila masih berlaku.
-      const base = invoice.license.endDate > now ? invoice.license.endDate : now;
-      const endDate = addMonth(base);
+      // Rencana C: pembayaran PAID mengaktifkan lisensi +1 tahun.
+      // Basis: max(now, endDate aktif sebelumnya).
+      const endDate = resolveActivationEndDate(invoice.license.endDate, now, LICENSE_WEBHOOK_VALIDITY_YEARS);
       const license = await tx.license.update({
         where: { id: invoice.licenseId },
         data: { status: "ACTIVE", endDate },

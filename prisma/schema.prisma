@@ -62,7 +62,7 @@ model School {
 
 model License {
   id           String        @id @default(uuid())
-  code         String        @unique // ASIK-XXXX-XXXX-XXXX
+  code         String        @unique // ASIK-<NPSN>-xxxx-xxxx
   schoolId     String
   school       School        @relation(fields: [schoolId], references: [id])
   plan         String // basic | pro

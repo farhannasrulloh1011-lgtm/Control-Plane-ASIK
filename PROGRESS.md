@@ -145,6 +145,7 @@ Modul webhook `apps/api/src/modules/webhooks/`:
 - `POST /webhooks/payment/xendit` — header `x-callback-token` dibandingkan timing-safe.
 - Lunas: invoice `PAID`, lisensi `ACTIVE` + `endDate` 1 bulan, audit `PAYMENT`
   (`adminId = null`), semua dalam satu transaksi dengan klaim atomik
+  *(catatan 2026-11-30: diselaraskan ke `+1 tahun` oleh Rencana C, lihat section revisi & ADR).*
   (`updateMany` status) sehingga webhook ganda idempoten.
 - Nominal tidak cocok → 400 `AMOUNT_MISMATCH`; key provider kosong → 503;
   signature salah → 401. Semua panggilan disimpan di `PaymentWebhook`.
@@ -289,7 +290,15 @@ Catatan teknis:
 - `npx tsc --noEmit` di root gagal karena TypeScript v7 (root devDependencies) menolak
   `baseUrl` di `apps/api/tsconfig.json`. `nest build` tetap sukses; workspace API memakai
   TypeScript 5.
-- Repo ini belum berupa git repository (`.git` tidak ada), jadi belum ada commit/riwayat.
+- ~~Repo ini belum berupa git repository (`.git` tidak ada), jadi belum ada commit/riwayat.~~ **Dikoreksi 2026-11-30:** `.git` ada, branch `main`, sudah ada commit/riwayat.
 - Client `spj-frontend` (`src/services/syncService.js`) memakai whitelist snake_case
   (`data_sekolah`, `data_guru`, `data_tendik`, `auth_user`, `notes`, `spj_nomor_surat`);
   API sudah disesuaikan agar pull mengembalikan nama key yang sama.
+
+
+## Revisi kerangka kerja lisensi — Rencana C (2026-11-30)
+
+- Sumber kebenaran disesuaikan: **repo1 `KEPUTUSAN-AKUN-LISENSI.md` §9** + `CONSTITUTION`.
+- **Kode lisensi `ASIK-<NPSN>-xxxx-xxxx`.** `LicensesService.genCode(npsn)` + `uniqueCode(school.npsn)`, `genSegment` lowercase hex; `schema.prisma` komentar; `License.code @unique`. Lisensi lama `ASIK-XXXX-XXXX-XXXX` perlu keputusan migrasi. Kode lisensi terpisah dari barcode pembayaran.
+- **Trial→ACTIVE, masa 1 tahun, QRIS/VA invoice.** CP `Midtrans` webhook + invoice; `endDate` +1 tahun + `ACTIVE` + manager CAS + popup `ACTIVE` belum ditutup. `PAID` webhook diselaraskan ke `+1 tahun` di kode (2026-11-30, `license-policy.ts`).
+- **Implementasi CP 2026-11-30:** generator kode lisensi terpusat (`license-policy.ts`), `PublicRegisterService` ikut format Rencana C, webhook PAID `+1 tahun`, unit test policy 10/10 PASS. Lihat `docs/adr-rencana-c-license.md`.

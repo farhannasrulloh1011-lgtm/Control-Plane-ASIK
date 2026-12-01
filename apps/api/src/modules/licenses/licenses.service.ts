@@ -1,29 +1,22 @@
-import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CreateLicenseDto } from "./dto/create-license.dto";
 import { SuspendLicenseDto } from "./dto/suspend-license.dto";
 import { ExtendLicenseDto } from "./dto/extend-license.dto";
-import * as crypto from "crypto";
+import {
+  extendLicenseEndDate,
+  generateUniqueLicenseCode,
+  resolveActivationEndDate,
+} from "./license-policy";
 
 @Injectable()
 export class LicensesService {
   constructor(private prisma: PrismaService) {}
 
-  private genSegment(): string {
-    return crypto.randomBytes(2).toString("hex").toUpperCase().slice(0, 4);
-  }
-
-  private genCode(): string {
-    return `ASIK-${this.genSegment()}-${this.genSegment()}-${this.genSegment()}`;
-  }
-
-  private async uniqueCode(): Promise<string> {
-    for (let i = 0; i < 10; i++) {
-      const code = this.genCode();
-      const exists = await this.prisma.license.findUnique({ where: { code } });
-      if (!exists) return code;
-    }
-    throw new BadRequestException("CODE_GENERATION_FAILED");
+  private async uniqueCode(npsn: string): Promise<string> {
+    return generateUniqueLicenseCode(npsn, async (code) =>
+      Boolean(await this.prisma.license.findUnique({ where: { code }, select: { id: true } })),
+    );
   }
 
   async findAll(params: { status?: string; schoolId?: string; search?: string; page?: number; limit?: number }) {
@@ -58,7 +51,7 @@ export class LicensesService {
   async create(dto: CreateLicenseDto, adminId: string, ip?: string) {
     const school = await this.prisma.school.findUnique({ where: { id: dto.schoolId } });
     if (!school) throw new NotFoundException("SCHOOL_NOT_FOUND");
-    const code = await this.uniqueCode();
+    const code = await this.uniqueCode(school.npsn);
     const license = await this.prisma.license.create({
       data: {
         code,
@@ -108,9 +101,12 @@ export class LicensesService {
 
   async reactivate(id: string, adminId: string, ip?: string) {
     const before = await this.findOne(id);
+    // Rencana C: aktivasi -> ACTIVE + masa penggunaan 1 tahun.
+    // Basis: max(now, endDate aktif sebelumnya) + 1 tahun.
+    const endDate = resolveActivationEndDate(before.endDate);
     const license = await this.prisma.license.update({
       where: { id },
-      data: { status: "ACTIVE" },
+      data: { status: "ACTIVE", endDate },
     });
     await this.prisma.auditLog.create({
       data: {
@@ -128,11 +124,10 @@ export class LicensesService {
 
   async extend(id: string, dto: ExtendLicenseDto, adminId: string, ip?: string) {
     const before = await this.findOne(id);
-    const newEnd = new Date(before.endDate);
-    newEnd.setDate(newEnd.getDate() + dto.days);
+    const endDate = extendLicenseEndDate(before.endDate, dto.days);
     const license = await this.prisma.license.update({
       where: { id },
-      data: { endDate: newEnd },
+      data: { endDate },
     });
     await this.prisma.auditLog.create({
       data: {

@@ -1,9 +1,10 @@
-import { ConflictException, Injectable, InternalServerErrorException } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { PublicRegisterDto } from "./dto/register.dto";
 import * as argon2 from "argon2";
 import * as crypto from "crypto";
 import { env } from "../../config/env";
+import { generateUniqueLicenseCode } from "../licenses/license-policy";
 
 // Aktor sistem untuk AuditLog: dibuat sekali (email internal), tidak bisa login.
 const SYSTEM_ADMIN_EMAIL = "system@asik.internal";
@@ -28,17 +29,10 @@ export class PublicRegisterService {
     return created.id;
   }
 
-  private genSegment(): string {
-    return crypto.randomBytes(2).toString("hex").toUpperCase().slice(0, 4);
-  }
-
-  private async uniqueCode(): Promise<string> {
-    for (let i = 0; i < 10; i++) {
-      const code = `ASIK-${this.genSegment()}-${this.genSegment()}-${this.genSegment()}`;
-      const exists = await this.prisma.license.findUnique({ where: { code } });
-      if (!exists) return code;
-    }
-    throw new InternalServerErrorException("CODE_GENERATION_FAILED");
+  private async uniqueCode(npsn: string): Promise<string> {
+    return generateUniqueLicenseCode(npsn, async (code) =>
+      Boolean(await this.prisma.license.findUnique({ where: { code }, select: { id: true } })),
+    );
   }
 
   async register(dto: PublicRegisterDto, ip?: string) {
@@ -66,7 +60,7 @@ export class PublicRegisterService {
 
     const license = await this.prisma.license.create({
       data: {
-        code: await this.uniqueCode(),
+        code: await this.uniqueCode(dto.npsn),
         schoolId: school.id,
         plan: "basic",
         status: "TRIAL",

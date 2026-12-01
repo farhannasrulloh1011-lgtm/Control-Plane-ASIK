@@ -48,7 +48,7 @@ Control Plane ASIK.
   `INV-YYYYMM-XXXXXX`), `POST /invoices/:id/cancel`.
 - Webhook `POST /webhooks/payment/midtrans` (SHA512 signature) dan `/xendit`
   (`x-callback-token`, timing-safe).
-- Lunas: invoice `PAID`, lisensi `ACTIVE` + `endDate` +1 bulan, audit `PAYMENT`
+- Lunas: invoice `PAID`, lisensi `ACTIVE` + `endDate` +1 tahun (Rencana C, 2026-11-30), audit `PAYMENT`
   (`adminId = null`), klaim atomik → webhook ganda idempoten.
 - Semua payload disimpan di `PaymentWebhook`; nominal beda ditolak.
 - Job 00:00 WIB: expired → GRACE → READ_ONLY, invoice `SENT` lewat tempo → `OVERDUE`.
