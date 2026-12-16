@@ -4,18 +4,30 @@
 export const DB_HINTS = [
   [
     /tenant\/user .*not found/i,
-    "Pooler tidak mengenal user `postgres.<ref>`. Aktifkan connection pooling " +
-      "(Supabase Dashboard > Settings > Database > 'Enable connection pooling'), ATAU ubah ke " +
-      "koneksi Direct: host db.<REF>.supabase.co:5432 dengan user `postgres`. " +
-      "Proyek yang di-pause/dihapus juga memunculkan pesan ini.",
+    "Pooler tidak bisa mencocokkan HOST + USERNAME ke sebuah proyek. Hampir selalu salah satu dari:\n" +
+      "       (a) host pooler diketik sendiri — formatnya `aws-<N>-<region>.pooler.supabase.com` dan " +
+      "`<N>` adalah index klaster pooler, bukan bagian region; `aws-0` bukan default aman. " +
+      "Salin persis dari dialog Connect.\n" +
+      "       (b) username shared pooler harus `postgres.<PROJECT-REF>` (Direct/dedicated: `postgres`).\n" +
+      "       (c) region host bukan region proyek ini, atau proyek di-pause/dihapus.\n" +
+      "       Paling gampang: pakai koneksi Direct -> `db.<REF>.supabase.co:5432`, user `postgres`.",
   ],
-  [/password authentication failed/i, "User/password salah untuk host ini (reset di Settings > Database > Password)."],
+  [/password authentication failed/i, "User/password DB salah. Reset di Settings > Database > Reset database password."],
   [/P2028|prepared statement/i, "Transaction pooling (port 6543) butuh `?pgbouncer=true` di DATABASE_URL."],
   [
     /Can't reach database server/i,
     "Host DB tidak menjawab. Kalau Supabase: pastikan proyek Active (tidak di-pause), connection " +
       "pooling aktif bila memakai host pooler, dan port sesuai (6543 transaction / 5432 session & Direct). " +
       "Coba jalankan query di SQL Editor dashboard.",
+  ],
+  [
+    /Can't reach database server at `?db\./i,
+    "Host Direct (db.<ref>.supabase.co) tidak menjawab. Dua sebab tersering:\n" +
+      "       (a) baru saja 'Reset database password' -> Supabase me-restart database 1-3 menit; tunggu lalu " +
+      "coba lagi (cek status service di dashboard harus Healthy).\n" +
+      "       (b) jaringan IPv6: host Direct punya record AAAA, sedangkan Supabase tidak melayani IPv6. " +
+      "Coba `getent ahosts db.<ref>.supabase.co`; kalau keluar IPv6, pakai Session pooler (host " +
+      "aws-<N>-<region>.pooler.supabase.com:5432, user postgres.<REF>) yang IPv4-only - salin dari dialog Connect.",
   ],
   [/ECONNREFUSED/i, "Host hidup tapi port menolak koneksi (port/firewall salah)."],
   [/ENOTFOUND/i, "Nama host tidak ditemukan (ref/nama host salah ketik)."],

@@ -1,6 +1,7 @@
 import EmbeddedPostgres from "embedded-postgres";
 import fs from "node:fs";
 import { execSync } from "node:child_process";
+import { LOCAL_DATABASE_URL } from "./local-db.mjs";
 
 try {
   process.loadEnvFile?.(".env");

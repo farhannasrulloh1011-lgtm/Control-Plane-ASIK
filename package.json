@@ -18,6 +18,7 @@
     "db:bootstrap": "node scripts/bootstrap-db.mjs",
     "db:bootstrap:local": "DB_LOCAL=1 node scripts/bootstrap-db.mjs",
     "admin:reset-password": "node scripts/doctor-admin.mjs --set-password",
+    "db:set-password": "node scripts/set-db-password.mjs",
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

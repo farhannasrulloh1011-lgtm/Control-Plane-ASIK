@@ -25,26 +25,46 @@ Skrip read-only (kecuali `--set-password`) dan tidak pernah mencetak password at
 
 ## Supabase sebagai database produksi
 
-Tiga hal yang membuat API tidak bisa login (semuanya terdeteksi `npm run doctor`):
+Aturan dari knowledge base Supabase: `tenant/user ... not found` hampir selalu **host atau username
+yang salah — bukan password**. Jangan buru-buru reset password DB.
 
-| Gejala error | Penyebab | Perbaikan |
-|---|---|---|
-| `FATAL: (ENOTFOUND) tenant/user postgres.<ref> not found` | Connection pooling belum aktif / proyek di-pause / ref salah | Dashboard > Settings > Database > **Enable connection pooling**, atau pakai koneksi Direct |
-| `password authentication failed` | Password DB diganti | Reset password DB, lalu perbarui `.env` |
-| `P2028` / prepared statement | Port 6543 (transaction mode) tanpa flag | Tambahkan `?pgbouncer=true` (dan `&connection_limit=1`) ke `DATABASE_URL` |
+| Koneksi | Host | Username | Pakai untuk |
+|---|---|---|---|
+| **Direct** | `db.<REF>.supabase.co:5432` | `postgres` | paling andal; migrate dan runtime |
+| **Shared pooler (session)** | `aws-<N>-<REGION>.pooler.supabase.com:5432` | `postgres.<REF>` | koneksi persisten |
+| **Shared pooler (transaction)** | `aws-<N>-<REGION>.pooler.supabase.com:6543` | `postgres.<REF>` | serverless; wajib `?pgbouncer=true` |
 
-Format yang benar (Project Settings > Database > Connection string):
+`<N>` adalah **index klaster pooler**, bukan bagian nama region; satu region bisa punya lebih dari
+satu klaster dan `aws-0` bukan default aman. Selalu **salin** string dari dialog *Connect*, jangan
+rakit manual. Host `aws-0-ap-northeast-1...` yang membalas `tenant/user not found` di 6543 dan 5432
+kemungkinan besar bukan milik proyek ini.
+
+Peta error lain: `password authentication failed` = user/password DB salah; `P2028` = transaction
+pooling tanpa `?pgbouncer=true`; `relation ... does not exist` = migrate belum dijalankan.
+
+Konfigurasi untuk repo ini (`datasource` punya `url` + `directUrl`):
 
 ```dotenv
-# Session pooler / transaction pooler -> dipakai API (port 6543 = transaction)
-DATABASE_URL=postgresql://postgres.<REF>:<PASSWORD>@aws-0-<REGION>.pooler.supabase.com:6543/postgres?pgbouncer=true
-# Direct connection -> dipakai `prisma migrate` (user biasa, bukan postgres.<REF>)
+# Runtime API (Prisma Client) — transaction pooling butuh flag pgbouncer
+DATABASE_URL=postgresql://postgres.<REF>:<PASSWORD>@aws-<N>-<REGION>.pooler.supabase.com:6543/postgres?pgbouncer=true
+# `prisma migrate` — koneksi Direct (user biasa, tanpa .<REF>)
 DIRECT_URL=postgresql://postgres:<PASSWORD>@db.<REF>.supabase.co:5432/postgres
 ```
+
+Kalau tidak butuh pooling, cara paling sederhana: isi **keduanya** dengan koneksi Direct.
+
+### Checklist proyek Supabase
+- [ ] Status **Active** — free tier di-pause setelah ±1 minggu tanpa aktivitas (Resume di dashboard).
+- [ ] Region `ap-southeast-1` (Singapore) paling dekat Indonesia; host pooler harus region yang sama.
+- [ ] Password DB dicatat saat proyek dibuat — tidak ditampilkan lagi; pakai *Reset database password*.
+- [ ] Shared pooler tidak menerima IPv6 — server IPv6-only pakai Direct.
+- [ ] RLS tidak perlu diaktifkan: tabel buatan Prisma tidak punya policy, dan CP hanya akses via API.
+- [ ] Jangan pakai `anon`/service key Supabase di browser; kredensial DB hanya ada di `.env` server.
 
 Setelah `.env` benar:
 
 ```bash
+npm run db:set-password        # tempel password DB (prompt tersembunyi) + tes koneksi seketika
 npm run db:check               # koneksi + daftar tabel + isi Admin (tanpa menulis apa pun)
 npm run db:bootstrap           # migrate deploy -> seed -> verifikasi jumlah baris
 npm run admin:reset-password   # setel ulang password super admin dari SEED_ADMIN_PASSWORD
@@ -55,9 +75,8 @@ npm run dev                    # API + panel (tanpa DB_LOCAL, karena target = Su
 daftar tabel `public`, `prisma migrate deploy`, `prisma db seed`, lalu hitung
 `Admin`/`School`/`License`. Flag: `--check` (baca saja), `--skip-seed`.
 
-Catatan: migrasi terakhir di repo adalah `20261103085527_add_ai_quota`. Kalau Supabase masih kosong,
-`/auth/login` akan gagal bukan karena password tetapi karena tabelnya belum ada — cek dengan
-`npm run doctor` (ia membedakan "koneksi gagal" dan "tabel Admin kosong").
+Catatan: migrasi terakhir di repo adalah `20261103085527_add_ai_quota` (5 migrasi total).
+`npm run db:check` membedakan "koneksi gagal" dan "tabel belum ada".
 
 ## Setel ulang password super admin
 
